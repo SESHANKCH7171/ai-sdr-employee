@@ -1,0 +1,86 @@
+{
+  "total_jds_analyzed": 49,
+  "pct_requiring_outbound_research": 100.0,
+  "pct_requiring_multichannel": 79.59,
+  "pct_requiring_crm_updates": 83.67,
+  "top_5_tools": [
+    "CRM",
+    "Salesforce",
+    "HubSpot",
+    "ZoomInfo",
+    "LinkedIn Sales Navigator"
+  ],
+  "estimated_annual_sdr_cost_usd": 80334,
+  "top_10_hiring_companies": [
+    {
+      "company_name": "Vic.ai",
+      "job_title": "Sales Development Representative",
+      "location": "Raleigh, NC",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4494589006/"
+    },
+    {
+      "company_name": "Beyonk",
+      "job_title": "Sales Development Representative - (B2B SaaS)",
+      "location": "Austin, TX",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4494532406/"
+    },
+    {
+      "company_name": "INTX Insurance Software",
+      "job_title": "Sales Development Representative",
+      "location": "Austin, TX",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496210867/"
+    },
+    {
+      "company_name": "Huzzle.com",
+      "job_title": "Sales Development Representative - SaaS/Tech",
+      "location": "United States",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496355014/"
+    },
+    {
+      "company_name": "Droplet",
+      "job_title": "Sales Development Representative",
+      "location": "Draper, UT",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496536876/"
+    },
+    {
+      "company_name": "Quantum Machines",
+      "job_title": "Sales Development Representative",
+      "location": "Chicago, IL",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496268768/"
+    },
+    {
+      "company_name": "VirtualDojo",
+      "job_title": "Sales Development Representative",
+      "location": "Leesburg, VA",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496507938/"
+    },
+    {
+      "company_name": "Ryzlink Corporation",
+      "job_title": "IT Staffing Account Executive (B2B Sales)",
+      "location": "San Jose, CA",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4494807225/"
+    },
+    {
+      "company_name": "Lanvera",
+      "job_title": "Business Development Representative",
+      "location": "Dallas-Fort Worth Metroplex",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496530636/"
+    },
+    {
+      "company_name": "Traba",
+      "job_title": "Sales Development Representative - Summer 2027 Graduates",
+      "location": "New York, NY",
+      "salary_range": "",
+      "job_url": "https://www.linkedin.com/jobs/view/4496204060/"
+    }
+  ]
+}
