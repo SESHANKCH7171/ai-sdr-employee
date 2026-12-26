@@ -1,10 +1,10 @@
 # AI SDR Employee
 
-An autonomous, budget-capped B2B Sales Development Representative (SDR) platform built with **FastAPI**, **Next.js 16**, **SQLite (WAL)**, and tiered **Mesh API** LLM routing. It ingests target company lists or CSVs, filters out noise and competitors through a multi-stage funnel, grounds every claim in verbatim evidence with zero-cost Python guardrails, generates compliant multi-channel outreach sequences, enriches decision-maker emails, sends emails via SMTP, and triages inbound IMAP replies.
+An autonomous, budget-capped B2B Sales Development Representative (SDR) platform built with **FastAPI (v2.0.0)**, **LangGraph**, **Next.js 16**, **SQLite (WAL)**, and tiered **Mesh API** LLM routing. It ships both the **v1 4-stage async funnel** and a **v2 non-linear LangGraph multi-agent engine** (`backend/langgraph_v2.py`, mounted at `/api/v2` and runnable standalone). It ingests target company lists or CSVs (or runs zero-CSV discovery in v2), filters out noise and competitors, grounds every claim in verbatim evidence with zero-cost Python guardrails, generates compliant multi-channel outreach sequences, enriches and verifies decision-maker emails, sends emails via SMTP, and triages inbound IMAP replies.
 
 ---
 
-## Agent Architecture & 4-Stage Funnel
+## Agent Architecture & 4-Stage Funnel (v1)
 
 Every mission runs inside a cancellable `asyncio` task backed by a `MissionCostTracker` circuit breaker (`MAX_MISSION_COST_USD`) and SQLite-enforced daily API quotas.
 
@@ -61,15 +61,39 @@ Zero-cost Python checks applied across all external data and LLM outputs:
 
 ---
 
+## LangGraph Multi-Agent Architecture (v2)
+
+`backend/langgraph_v2.py` provides a non-linear replacement-loop graph mounted into `backend/main.py` at `/api/v2` and runnable standalone. It persists to isolated `v2_*` tables inside `backend/sdr.db` (`v2_missions`, `v2_prospects`, `v2_api_usage_logs`) without altering v1 schemas.
+
+> Note: The Next.js dashboard (`frontend/src/app/page.tsx`) currently connects only to the v1 endpoints; `/api/v2` is API-only for now.
+
+```mermaid
+flowchart TD
+    A["Node 0: client_brain_node<br/>Builds ClientBrainSpec (ICP, connectors, disqualifiers, queries)"] --> B["Node 1: supervisor_node<br/>Pops CSV batch or runs autonomous zero-CSV discovery"]
+    B --> C["Node 2: parallel_workers_node<br/>Homepage scrape + <30d signals + buyer/SMTP verification"]
+    C --> D["Node 3: adversarial_verifier_node<br/>Cross-family critic: ICP, <30d verbatim quote+URL, SMTP email, <=65w copy"]
+    D -->|"target_count not met & budget/iterations remain"| B
+    D -->|"target_count, max_iterations, or max_cost_usd reached"| E["Saved in v2_prospects / streamed via SSE"]
+```
+
+- **Node 0 (`client_brain_node`)**: Scrapes `client_url`, runs search context, and persists a `ClientBrainSpec` (`company_name`, `required_tech_or_connectors`, `target_icp`, `hard_disqualifiers`, `buyer_titles`, `discovery_queries`) in `v2_missions`.
+- **Node 1 (`supervisor_node`)**: Dispatches unseen `uploaded_domains` in batches (`5` in `demo_3`, `8` in `pilot_30`) or discovers new B2B root domains autonomously when no CSV domains remain.
+- **Node 2 (`parallel_workers_node`)**: Runs concurrent domain scouts using free homepage scrapes, `<30d` live signal search (`Perplexity Search` → `Tavily` 30d + `Serper` `qdr:m` → Mesh `perplexity/sonar-pro-search`), and `BuyerVerificationClient` (Apollo → Serper LinkedIn + site context → GetProspect → live SMTP RCPT + catch-all probe).
+- **Node 3 (`adversarial_verifier_node`)**: Enforces deterministic `<30d` verbatim signal/ATS checks (blocking stale URLs, `/case-study` & `/clients` pages, and ungrounded URLs), SMTP-verified buyer email, adversarial ICP audit, and solo-founder copy rules (`<=65` words email body, `<=295` chars LinkedIn note, singular `"I"` never `"we"/"our"/"us"`, zero links/pricing/placeholders/em dashes/`!`) with 1 automatic repair retry before rejecting (`ICP_MISMATCH`, `STALE_OR_MISSING_SIGNAL`, `UNVERIFIED_BUYER`, `COPY_NONCOMPLIANT`).
+- **Loop (`route_after_verification`)**: Scouts replacements until `target_count` (`demo_3`: 3, `pilot_30`: 30), `max_iterations`, or `max_cost_usd` is hit.
+
+---
+
 ## Tech Stack & Project Structure
 
-- **Backend**: Python, FastAPI, `httpx`, `beautifulsoup4`, `openai` SDK (pointed at Mesh API), `dnspython`, `python-docx` (exports), SQLite (WAL mode + thread write lock).
+- **Backend**: Python, FastAPI (`2.0.0`), `langgraph`, `httpx`, `beautifulsoup4`, `openai` SDK (pointed at Mesh API), `dnspython`, `smtplib` (SMTP RCPT probing & sending), SSE streaming, `python-docx` (exports), SQLite (WAL mode + thread write lock).
 - **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, `lucide-react`.
 
 ```text
 ai-sdr-employee/
 ├── backend/
-│   ├── main.py            # FastAPI routes, CORS, lifespan DB init
+│   ├── main.py            # FastAPI routes (v1 + mounted /api/v2 router), CORS, lifespan DB init
+│   ├── langgraph_v2.py    # Non-linear LangGraph multi-agent v2 engine & standalone app
 │   ├── agents.py          # Tiered Mesh LLM agents + Jev prefilter + scraper
 │   ├── funnel.py          # 4-stage async pipeline + CSV schema auto-detection
 │   ├── guardrails.py      # Prompt fencing, URL/verbatim gates, copy compliance
@@ -80,7 +104,7 @@ ai-sdr-employee/
 │   ├── schemas.py         # Pydantic v2 models for agents & API contracts
 │   └── config.py          # Env settings, quota caps, token pricing
 ├── frontend/
-│   └── src/app/page.tsx   # Control dashboard UI
+│   └── src/app/page.tsx   # Control dashboard UI (currently wired to v1 endpoints)
 ├── scripts/
 │   ├── scrape_jds.py      # Scrapes public LinkedIn SDR job descriptions
 │   ├── synthesize_sop.py  # Generates data/master_sdr_sop.md & market stats
@@ -94,7 +118,8 @@ ai-sdr-employee/
 └── tests/
     ├── test_anti_hallucination.py
     ├── test_exports.py
-    └── test_funnel.py
+    ├── test_funnel.py
+    └── test_langgraph_v2.py
 ```
 
 ---
@@ -127,13 +152,16 @@ ai-sdr-employee/
 | `PATCH` | `/api/prospects/{id}/approve` | Approve/unapprove a draft prospect |
 | `PATCH` | `/api/prospects/{id}/dnc` | Mark prospect Do-Not-Contact |
 | `POST` | `/api/prospects/{id}/enrich-email` | Find decision maker + Apollo/GetProspect match + MX check |
-| `GET` | `/api/missions/{id}/export-csv` | Export CSV (`scope=all\|approved\|client`) |
-| `GET` | `/api/missions/{id}/export-doc` | Export formatted `.docx` Lead Intelligence Playbook |
+| `GET` | `/api/missions/{id}/export-csv` | Export CSV (`scope=all\|approved\|client`, optional `include_rejected=false` for `client`) |
+| `GET` | `/api/missions/{id}/export-doc` | Export formatted `.docx` Lead Intelligence Playbook (`include_rejected=true` by default) |
 | `GET` | `/api/ledger` | View all `SENT` and `DNC` records |
 | `GET` | `/api/ledger/export-csv` | Download `SENT`/`DNC` ledger as CSV |
 | `POST` | `/api/send-email` | Send email via SMTP and mark prospect `SENT` |
 | `POST` | `/api/triage-reply` | Classify a pasted reply and draft response |
 | `GET` | `/api/inbox/sync` | Fetch unread IMAP emails and run `ReplyTriageAgent` on each |
+| `POST` | `/api/v2/missions/demo-stream` | SSE stream of LangGraph v2 progress and verified P1 lead cards |
+| `POST` | `/api/v2/missions/run` | Run LangGraph v2 mission synchronously and return verified/rejected leads + USD cost |
+| `GET` | `/api/v2/missions/{mission_id}` | Fetch v2 mission details, `client_brain`, prospects, usage logs, and total USD cost |
 
 ---
 
@@ -154,6 +182,14 @@ MAX_MISSION_COST_USD=0.50
 # Optional Jev Stage 1A bouncer
 ENABLE_JEV_STAGE1A=false
 JEV_MODEL_ID=typesafe/jev-1.13
+
+# Optional v2 LangGraph model routing & <30d search
+MODEL_ORCHESTRATOR=anthropic/claude-sonnet-5.5
+MODEL_WORKER=google/gemini-2.5-flash
+MODEL_WORKER_FALLBACK=openai/gpt-4o-mini
+MODEL_VERIFIER=anthropic/claude-sonnet-5.5
+MODEL_SEARCH_LLM=perplexity/sonar-pro-search
+PERPLEXITY_API_KEY=
 
 # Search waterfall (optional, used in order)
 TAVILY_API_KEY=
@@ -185,7 +221,11 @@ source .venv/bin/activate
 uvicorn backend.main:app --reload --port 8000
 ```
 
-API docs available at `http://localhost:8000/docs`.
+API docs available at `http://localhost:8000/docs`. To run the v2 LangGraph engine standalone instead of via the mounted `/api/v2` router:
+
+```bash
+uvicorn backend.langgraph_v2:app --port 8000 --reload
+```
 
 ### 2. Frontend (Next.js)
 
@@ -203,7 +243,7 @@ Open `http://localhost:3000`.
 pytest
 ```
 
-Covers Stage 0 filtering, CSV schema detection, prompt injection fencing, URL/verbatim evidence gates, case-study misattribution rejection, competitor gating, copy compliance, and CSV/DOCX exports.
+Covers Stage 0 filtering, CSV schema detection, prompt injection fencing, URL/verbatim evidence gates, case-study misattribution rejection, competitor gating, copy compliance, CSV/DOCX exports, and the v2 LangGraph engine (`v2_*` DB coexistence, `<30d` deterministic signal & ATS verification, solo-founder copy rules, SMTP/catch-all blocking, non-linear replacement loop, and mounted `/api/v2/missions/{mission_id}`).
 
 ### 4. Utility Scripts
 

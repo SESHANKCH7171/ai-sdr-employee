@@ -50,6 +50,7 @@ from .funnel import (
     parse_uploaded_csv,
 )
 from .guardrails import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted
+from .langgraph_v2 import init_v2_db, v2_router
 from .quota import (
     SearchWaterfallClient,
     apollo_match_email,
@@ -74,10 +75,12 @@ class _ExtractedContact(BaseModel):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    init_v2_db()
     yield
 
 
 app = FastAPI(title="AI SDR Employee API", version="2.0.0", lifespan=lifespan)
+app.include_router(v2_router)
 
 app.add_middleware(
     CORSMiddleware,
